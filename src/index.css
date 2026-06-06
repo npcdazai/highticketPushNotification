@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-base-200 text-base-content;
+}
+
+/* daisyUI 5 removed the `form-control` / `label-text` helpers that v4 used to
+   stack a label above its input. Restore them so labels don't render inline. */
+@layer components {
+  .form-control {
+    @apply flex flex-col;
+  }
+  .label-text {
+    @apply text-sm leading-tight;
+  }
+}
