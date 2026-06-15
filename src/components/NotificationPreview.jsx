@@ -1,6 +1,5 @@
 import { ImageOff } from "lucide-react";
 
-// A lightweight mock of how the notification will look in the OS/browser tray.
 export default function NotificationPreview({ title, body, image, link }) {
   return (
     <div className="space-y-3">

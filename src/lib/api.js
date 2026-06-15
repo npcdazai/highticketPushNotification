@@ -29,9 +29,17 @@ function unwrapError(error) {
   );
 }
 
-export async function fetchStats(settings) {
+// Exposed so the push-notification / groups module can reuse the same
+// settings-scoped axios instance (base URL + client auth headers) instead of
+// constructing its own.
+export const apiClient = client;
+export { unwrapError };
+
+export async function fetchStats(settings, source) {
   try {
-    const res = await client(settings).get("/notifications/stats");
+    const res = await client(settings).get("/notifications/stats", {
+      params: source ? { source } : undefined,
+    });
     return res.data?.data;
   } catch (error) {
     throw unwrapError(error);

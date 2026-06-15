@@ -9,6 +9,9 @@ import {
   Send,
   Clock,
   RefreshCw,
+  FileText,
+  Users,
+  Smartphone,
 } from "lucide-react";
 import { fetchStats, sendNotification, fetchLenders } from "./lib/api";
 import {
@@ -26,6 +29,9 @@ import AudienceInsights from "./components/AudienceInsights";
 import ComposeForm from "./components/ComposeForm";
 import NotificationPreview from "./components/NotificationPreview";
 import SendHistory from "./components/SendHistory";
+import PushTemplates from "./components/push/PushTemplates";
+import NotificationGroups from "./components/push/NotificationGroups";
+import StplPush from "./components/StplPush";
 import { EMPTY_SEGMENT, normalizeSegment } from "./components/SegmentBuilder";
 import {
   toUiSegment,
@@ -59,6 +65,9 @@ const NAV = [
   { key: "overview", label: "Overview", icon: LayoutDashboard },
   { key: "segments", label: "Segments", icon: Layers },
   { key: "compose", label: "Compose", icon: Send },
+  { key: "stpl", label: "STPL Push", icon: Smartphone },
+  { key: "templates", label: "Templates", icon: FileText },
+  { key: "groups", label: "Groups", icon: Users },
   { key: "history", label: "History", icon: Clock },
 ];
 
@@ -66,6 +75,12 @@ const VIEW_META = {
   overview: { title: "Overview", subtitle: "Audience metrics and breakdowns" },
   segments: { title: "Segments", subtitle: "One-click groups to target" },
   compose: { title: "Compose", subtitle: "Create and send a notification" },
+  stpl: {
+    title: "STPL Push",
+    subtitle: "Send to the STPL_CreadyForm audience",
+  },
+  templates: { title: "Templates", subtitle: "Push notification templates" },
+  groups: { title: "Groups", subtitle: "User groups for targeted sends" },
   history: { title: "History", subtitle: "Notifications sent from this browser" },
 };
 
@@ -160,45 +175,60 @@ export default function App() {
     return payload;
   }
 
-  async function handleSend() {
-    if (!hasCreds) {
-      toast.error("Set client credentials first");
-      setSettingsOpen(true);
-      return;
-    }
+  // Shared send path: dispatch a built payload, toast, record history, refresh.
+  // Used by both Compose and the STPL Push section. Returns the result (or
+  // rethrows) so callers can react.
+  const dispatchNotification = useCallback(
+    async (payload, target) => {
+      if (!hasCreds) {
+        toast.error("Set client credentials first");
+        setSettingsOpen(true);
+        throw new Error("Missing credentials");
+      }
+      const toastId = toast.loading("Sending…");
+      try {
+        const result = await sendNotification(settings, payload);
+        toast.success(
+          `Sent to ${result.successCount}/${result.requested} device(s)`,
+          { id: toastId }
+        );
+        setHistory(
+          pushHistory({
+            id: Date.now(),
+            ok: true,
+            title: payload.title,
+            body: payload.body,
+            target,
+            result,
+          })
+        );
+        refreshAll();
+        return result;
+      } catch (err) {
+        toast.error(err.message, { id: toastId });
+        setHistory(
+          pushHistory({
+            id: Date.now(),
+            ok: false,
+            title: payload.title,
+            body: payload.body,
+            target,
+            error: err.message,
+          })
+        );
+        throw err;
+      }
+    },
+    [hasCreds, settings, refreshAll]
+  );
 
+  async function handleSend() {
     const payload = buildPayload();
     setSending(true);
-    const toastId = toast.loading("Sending…");
     try {
-      const result = await sendNotification(settings, payload);
-      toast.success(
-        `Sent to ${result.successCount}/${result.requested} device(s)`,
-        { id: toastId }
-      );
-      setHistory(
-        pushHistory({
-          id: Date.now(),
-          ok: true,
-          title: payload.title,
-          body: payload.body,
-          target: form.target,
-          result,
-        })
-      );
-      refreshAll();
-    } catch (err) {
-      toast.error(err.message, { id: toastId });
-      setHistory(
-        pushHistory({
-          id: Date.now(),
-          ok: false,
-          title: payload.title,
-          body: payload.body,
-          target: form.target,
-          error: err.message,
-        })
-      );
+      await dispatchNotification(payload, form.target);
+    } catch {
+      // already surfaced via toast/history
     } finally {
       setSending(false);
     }
@@ -437,6 +467,23 @@ export default function App() {
                 />
               </section>
             </div>
+          )}
+
+          {view === "stpl" && (
+            <StplPush
+              settings={settings}
+              hasCreds={hasCreds}
+              onDispatch={dispatchNotification}
+              refreshKey={refreshKey}
+            />
+          )}
+
+          {view === "templates" && (
+            <PushTemplates settings={settings} hasCreds={hasCreds} />
+          )}
+
+          {view === "groups" && (
+            <NotificationGroups settings={settings} hasCreds={hasCreds} />
           )}
 
           {view === "history" && (
